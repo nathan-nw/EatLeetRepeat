@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { getProfile } from '@/lib/auth';
 import { SettingsForm } from './settings-form';
 import { PasswordForm } from './password-form';
+import { NotificationSettings } from '@/components/notification-settings';
 
 export default async function SettingsPage() {
   // The (app) layout already guarantees an onboarded profile.
@@ -29,6 +30,21 @@ export default async function SettingsPage() {
         in.
       </p>
       <PasswordForm requiresCurrent={profile?.has_password ?? false} />
+
+      <hr className="my-8 border-zinc-200 dark:border-zinc-800" />
+
+      <h2 className="text-base font-semibold tracking-tight">Notifications</h2>
+      <p className="mt-1 max-w-sm text-sm text-zinc-500 dark:text-zinc-400">
+        Browser push nudges when you haven&apos;t solved yet today. Off until you
+        turn them on.
+      </p>
+      <NotificationSettings
+        initial={{
+          timezone: profile?.timezone ?? 'UTC',
+          notifyDaily: profile?.notify_daily ?? false,
+          notifyTeam: profile?.notify_team ?? false,
+        }}
+      />
 
       <hr className="my-8 border-zinc-200 dark:border-zinc-800" />
 

@@ -2,6 +2,7 @@ import 'server-only';
 import { db } from './db';
 import { fetchRecentAcSubmissions, LeetCodeRateLimitError } from './leetcode';
 import { enrichProblems, enrichMissingSlugs } from './enrich';
+import { sendNudges, type NewRow } from './notify';
 
 // Bounded backstop enrichment per run: fill problem metadata for slugs that have
 // submissions but no `problems` row yet (chiefly from history imports, whose
@@ -22,6 +23,7 @@ export type PollSummary = {
   inserted: number; // total NEW submission rows written
   errors: number; // per-user failures
   rateLimited: boolean; // run stopped early on a 429
+  notified: number; // push nudges delivered after polling
 };
 
 // The scheduled job (cron-job.org, every 30 min). Loops over every registered
@@ -36,6 +38,7 @@ export async function runPoll(): Promise<PollSummary> {
     inserted: 0,
     errors: 0,
     rateLimited: false,
+    notified: 0,
   };
 
   const { data: profiles, error } = await db
@@ -50,10 +53,16 @@ export async function runPoll(): Promise<PollSummary> {
 
   summary.users = profiles.length;
 
+  // Facts for the nudge step, from users polled successfully this run only.
+  const polled = new Map<string, string | null>();
+  const newRowsByUser = new Map<string, NewRow[]>();
+
   for (let i = 0; i < profiles.length; i++) {
     const { id, leetcode_username } = profiles[i];
     try {
-      const { fetched, inserted } = await pollUser(id, leetcode_username);
+      const { fetched, inserted, newRows, latestAt } = await pollUser(id, leetcode_username);
+      polled.set(id, latestAt);
+      if (newRows.length) newRowsByUser.set(id, newRows);
       summary.fetched += fetched;
       summary.inserted += inserted;
       await logRun(id, fetched, inserted, 'success', null);
@@ -77,6 +86,14 @@ export async function runPoll(): Promise<PollSummary> {
     }
   }
 
+  // Push nudges right after polling, so "solved today" is seconds old. Runs even
+  // after a 429 (users polled before it are fresh). Best-effort; never throws.
+  try {
+    summary.notified = await sendNudges(polled, newRowsByUser);
+  } catch (err) {
+    console.error('Nudges failed', err instanceof Error ? err.message : err);
+  }
+
   // Backstop: enrich a bounded batch of slugs still lacking problem metadata
   // (chiefly from imports). Best-effort; never throws. Skipped after a 429 since
   // it also hits LeetCode.
@@ -96,10 +113,10 @@ export async function runPoll(): Promise<PollSummary> {
 async function pollUser(
   userId: string,
   username: string,
-): Promise<{ fetched: number; inserted: number }> {
+): Promise<{ fetched: number; inserted: number; newRows: NewRow[]; latestAt: string | null }> {
   const subs = await fetchRecentAcSubmissions(username, 20);
   if (subs.length === 0) {
-    return { fetched: 0, inserted: 0 };
+    return { fetched: 0, inserted: 0, newRows: [], latestAt: null };
   }
 
   const rows = subs.map((s) => ({
@@ -118,7 +135,7 @@ async function pollUser(
   const { data: inserted, error } = await db
     .from('submissions')
     .upsert(rows, { onConflict: 'user_id,id', ignoreDuplicates: true })
-    .select('title_slug');
+    .select('id, title, title_slug, submitted_at');
 
   if (error) {
     throw new Error(`upsert submissions: ${error.message}`);
@@ -132,7 +149,10 @@ async function pollUser(
     await enrichProblems(newSlugs);
   }
 
-  return { fetched: subs.length, inserted: inserted?.length ?? 0 };
+  // The recent list is newest-first, but take the max to be safe. This is the
+  // nudge step's "solved today" signal.
+  const latestAt = rows.reduce((max, r) => (r.submitted_at > max ? r.submitted_at : max), rows[0].submitted_at);
+  return { fetched: subs.length, inserted: inserted?.length ?? 0, newRows: inserted ?? [], latestAt };
 }
 
 // Observability: one row per user per run (rule #12). user_id is null only for a

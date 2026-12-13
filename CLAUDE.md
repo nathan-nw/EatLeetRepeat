@@ -45,6 +45,9 @@ vercel.json             # NO cron block here (see rules)
 | `NEXT_PUBLIC_SUPABASE_URL` | client/server | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | client/server | Supabase Auth + RLS-scoped client reads |
 | `SUPABASE_SERVICE_ROLE_KEY` | **server only** | Poller writes + service-role reads. Bypasses RLS |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | client/server | Web Push public key (optional; no pushes without the VAPID trio) |
+| `VAPID_PRIVATE_KEY` | **server only** | Web Push signing key |
+| `VAPID_SUBJECT` | server | `mailto:` contact sent to push services |
 
 There is **no** `LEETCODE_USERNAME` env var — each user's handle lives in `profiles.leetcode_username` (DB), set at onboarding. Never ship the service-role key to the client bundle; all privileged DB access goes through server code.
 
@@ -77,10 +80,11 @@ curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/poll
 11. **Supabase RLS on, with per-user policies.** Each user reads only their own `profiles`/`submissions`/`poll_runs` (`auth.uid() = user_id`); `problems` is readable by any authenticated user. All writes go through the **service role** (poller), which bypasses RLS. Don't grant client-facing write access.
 12. **Per-user data isolation.** Personal views remain scoped to the signed-in user's id with RLS as backstop. Private teams are an explicit opt-in exception: current team members can read shared activity only through membership-checked team RPCs. Never broaden personal-table RLS or return private profile fields to teammates. Unauthorized cross-user access is a P0. See `docs/team-tracking.md`.
 13. **Observability:** every per-user poll writes a `poll_runs` row (`user_id`, `fetched_count`, `new_count`, `status`, `error`). Keep this — it's how we know the poller is alive per user.
+14. **Push nudges run inside the poll, after the user loop** (`lib/notify.ts`, schedule in `lib/notify-schedule.ts`). Only users polled successfully *this run* are eligible, so "solved today" is never stale. Each nudge claims a `notification_log` row before sending — keep that claim-then-send order; it is what makes re-runs idempotent. Nudge failures must never fail the poll. No extra LeetCode requests for notifications. See `docs/notifications.md`.
 
 ## Out of scope (don't gold-plate)
 
-Failed attempts, server-side LeetCode session-cookie flows, public social feeds, and streak/summary reports beyond the basic count stats remain out of scope. Optional history import and private, opt-in team sharing are implemented exceptions to the original PRD's exclusions; see `docs/team-tracking.md`. Auth uses email + password with email confirmation, password reset, and a single handle field.
+Failed attempts, server-side LeetCode session-cookie flows, public social feeds, and streak/summary reports beyond the basic count stats remain out of scope. Optional history import and private, opt-in team sharing are implemented exceptions to the original PRD's exclusions; see `docs/team-tracking.md`. Opt-in browser push nudges (daily "haven't solved yet" + teammate nudges) are another; see `docs/notifications.md` — no streak counters or summary pushes beyond that. Auth uses email + password with email confirmation, password reset, and a single handle field.
 
 ## Definition of done
 
