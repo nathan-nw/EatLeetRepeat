@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { database, asUser, manage, readTeam, userId, tokenHash } from './team-database.mjs';
-import { calendarWeeks, contributionLevel, parseTeamFilters, teamQuery } from '../lib/teams.ts';
+import { database, asUser, manage, readTeam, setTimezone, userId, tokenHash } from './team-database.mjs';
+import { calendarWeeks, contributionLevel, formatTeamTime, parseTeamFilters, teamQuery } from '../lib/teams.ts';
 import { safeReturnPath } from '../lib/return-path.ts';
 
 let db;
@@ -172,4 +172,33 @@ test('SQL totals, imports, year boundaries, metadata, filters, and cursor pagina
   assert.equal(afterLeave.feed.length, 2); assert.equal(afterLeave.graphs.length, 1);
   await manage(db, owner, 'delete', { team });
   assert.equal((await db.query('select count(*)::int n from public.submissions where user_id=$1', [member])).rows[0].n, 1105);
+});
+
+test('team timezone changes day buckets, year bounds, and day filter without changing data', async () => {
+  const hash = tokenHash('timezone');
+  const tzOwner = userId(5), tzMember = userId(6);
+  const team = await manage(db, tzOwner, 'create', { name: 'Eastern', hash });
+  await manage(db, tzMember, 'join', { hash });
+  await db.query(`insert into public.submissions(id,user_id,title,title_slug,submitted_at) values
+    ('late',$1,'Late','late','2026-03-10T03:00:00Z'),
+    ('newyear',$1,'Eve','eve','2027-01-01T02:00:00Z')`, [tzMember]);
+  let data = await readTeam(db, tzMember, team, { year: 2026 });
+  assert.equal(data.timezone, 'UTC');
+  assert.deepEqual(data.graphs.find((g) => g.id === tzMember).days, { '2026-03-10': 1 });
+  await assert.rejects(setTimezone(db, tzMember, team, 'America/New_York'), /Only the owner/);
+  await assert.rejects(setTimezone(db, outsider, team, 'America/New_York'), /Team unavailable/);
+  await assert.rejects(setTimezone(db, tzOwner, team, 'Europe/Paris'), /teams_timezone_allowed/);
+  await assert.rejects(asUser(db, tzOwner, 'update public.teams set timezone = $1', ['America/Chicago']), /permission denied/);
+  assert.equal(await setTimezone(db, tzOwner, team, 'America/New_York'), team);
+  data = await readTeam(db, tzMember, team, { year: 2026 });
+  assert.equal(data.timezone, 'America/New_York');
+  assert.deepEqual(data.graphs.find((g) => g.id === tzMember).days, { '2026-03-09': 1, '2026-12-31': 1 });
+  assert.deepEqual((await readTeam(db, tzOwner, team, { year: 2026, day: '2026-03-09', dayMember: tzMember })).feed.map((e) => e.id), ['late']);
+  assert.equal((await readTeam(db, tzOwner, team, { year: 2026, day: '2026-03-10', dayMember: tzMember })).feed.length, 0);
+  assert.equal((await readTeam(db, tzOwner, team, { year: 2027 })).feed.length, 0);
+  assert.equal(formatTeamTime('2026-03-10T03:00:00Z', 'America/New_York'), '2026-03-09 23:00 EDT');
+  assert.equal(formatTeamTime('2026-03-10T03:00:00Z', 'UTC'), '2026-03-10 03:00 UTC');
+  // Stored timestamps are untouched.
+  assert.equal((await db.query('select count(*)::int n from public.submissions where user_id=$1 and submitted_at=$2', [tzMember, '2026-03-10T03:00:00Z'])).rows[0].n, 1);
+  await manage(db, tzOwner, 'delete', { team });
 });

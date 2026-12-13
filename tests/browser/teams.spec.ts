@@ -26,6 +26,14 @@ test('private team lifecycle, shared history, filters, paging, and mobile naviga
   await expect(owner).toHaveURL(/\/teams\/[0-9a-f-]{36}$/);
   await expect(owner.getByRole('heading', { name: 'Interview study group', exact: true })).toBeVisible();
   const teamUrl = owner.url();
+  await expect(owner.getByText(/All dates UTC/)).toBeVisible();
+  await owner.getByText('Team settings', { exact: true }).click();
+  await owner.getByLabel('Display timezone', { exact: true }).selectOption('America/New_York');
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(owner.getByText(/All dates Eastern \(ET\)/)).toBeVisible();
+  await owner.getByLabel('Display timezone', { exact: true }).selectOption('UTC');
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(owner.getByText(/All dates UTC/)).toBeVisible();
 
   await login(outsider, 23);
   await outsider.goto(teamUrl);
@@ -38,6 +46,7 @@ test('private team lifecycle, shared history, filters, paging, and mobile naviga
   await expect(member.getByRole('heading', { name: 'Join Interview study group' })).toBeVisible();
   await member.getByRole('button', { name: 'Join team and share history' }).click();
   await expect(member.getByRole('heading', { name: 'Interview study group', exact: true })).toBeVisible();
+  await expect(member.getByLabel('Display timezone', { exact: true })).toHaveCount(0);
   await member.getByLabel('Year', { exact: true }).selectOption('2024');
   await expect(member.getByText('30 submissions', { exact: true })).toBeVisible();
   const feed = member.getByRole('region', { name: 'Team activity', exact: true });

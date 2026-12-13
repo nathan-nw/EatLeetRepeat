@@ -61,6 +61,7 @@ http.createServer(async (req, res) => {
       const contracts = {
         team_list: [], team_preview: ['p_hash'], team_read: ['p_team','p_filters'],
         team_manage: ['p_action','p_team','p_name','p_hash','p_target'],
+        team_set_timezone: ['p_team','p_timezone'],
       };
       if (!(name in contracts)) return send(404, {});
       const args = contracts[name].map((key) => key === 'p_filters' ? JSON.stringify(body[key] ?? {}) : body[key] ?? null);

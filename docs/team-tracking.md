@@ -7,6 +7,16 @@ that person's activity from subsequent team reads without deleting personal data
 
 ## Deployment
 
+For the team **display timezone**, apply
+`supabase/migrations/202612120001_team_timezone.sql` after the two earlier team
+migrations and before deploying the UI. It adds `teams.timezone` (default `UTC`,
+limited to UTC/Eastern/Central/Mountain/Pacific), the owner-only
+`team_set_timezone(p_team, p_timezone)` RPC, and replaces `team_read` so day
+buckets, calendar-year bounds, the selected-day feed filter, and year options use
+the team's zone. Submissions are not modified. Owners change it under Team
+settings → Display timezone; it applies to every member's view. Without the
+migration the UI falls back to UTC.
+
 For the **New problems only** filter, apply
 `supabase/migrations/202611050001_team_new_problems.sql` after the original teams
 migration. This replaces only `team_read`; it changes no tables, columns, or data.
@@ -60,8 +70,8 @@ Only narrow activity fields cross the team boundary, never auth emails or privat
 profile, polling, or import-job fields.
 
 The feed uses descending `(submitted_at, user_id, id)` cursors. Counts are computed
-in PostgreSQL, so PostgREST's normal row limit cannot truncate history. UTC calendar
-years and shared intensity thresholds make member graphs directly comparable.
+in PostgreSQL, so PostgREST's normal row limit cannot truncate history. Calendar
+years in the team's display timezone (UTC by default) and shared intensity thresholds make member graphs directly comparable.
 Filters persist in the URL; selected-day filters affect only the feed. Membership
 is evaluated on each request. Already rendered content cannot be remotely erased.
 
