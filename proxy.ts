@@ -14,7 +14,9 @@ export const config = {
      * - _next/static, _next/image (build assets)
      * - favicon.ico and common image files
      * - /api/* (the poller guards itself with CRON_SECRET; no user session)
+     * - sw.js, manifest.webmanifest, icon, apple-icon (public; fetched without a
+     *   session by the browser for push/PWA)
      */
-    '/((?!_next/static|_next/image|favicon.ico|api|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|api|sw\\.js|manifest\\.webmanifest|icon|apple-icon|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 };

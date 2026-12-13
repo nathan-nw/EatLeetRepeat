@@ -31,6 +31,9 @@ export type Database = {
           verify_token: string | null; // optional ownership verification (§4.2)
           leetcode_verified_at: string | null;
           has_password: boolean; // has the user set an email/password credential
+          timezone: string; // IANA zone; defines "today" for push nudges
+          notify_daily: boolean;
+          notify_team: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -43,6 +46,9 @@ export type Database = {
           verify_token?: string | null;
           leetcode_verified_at?: string | null;
           has_password?: boolean;
+          timezone?: string;
+          notify_daily?: boolean;
+          notify_team?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -55,9 +61,24 @@ export type Database = {
           verify_token?: string | null;
           leetcode_verified_at?: string | null;
           has_password?: boolean;
+          timezone?: string;
+          notify_daily?: boolean;
+          notify_team?: boolean;
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
+      };
+      push_subscriptions: {
+        Row: { id: string; user_id: string; endpoint: string; p256dh: string; auth: string; user_agent: string | null; created_at: string; last_success_at: string | null };
+        Insert: { id?: string; user_id: string; endpoint: string; p256dh: string; auth: string; user_agent?: string | null; created_at?: string; last_success_at?: string | null };
+        Update: { user_id?: string; p256dh?: string; auth?: string; user_agent?: string | null; last_success_at?: string | null };
+        Relationships: [];
+      };
+      notification_log: {
+        Row: { user_id: string; kind: string; local_date: string; slot: string; sent_at: string };
+        Insert: { user_id: string; kind: string; local_date: string; slot: string; sent_at?: string };
+        Update: { sent_at?: string };
         Relationships: [];
       };
       submissions: {
