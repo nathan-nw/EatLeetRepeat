@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { INVITE_TOKEN, UUID, parseTeamFilters, teamQuery, type TeamFilters, type TeamData } from '@/lib/teams';
+import { INVITE_TOKEN, UUID, isTeamTimezone, parseTeamFilters, teamQuery, type TeamFilters, type TeamData } from '@/lib/teams';
 
 type Action = 'create' | 'join' | 'rename' | 'reset' | 'leave' | 'remove' | 'remove_reset' | 'transfer' | 'delete';
 type ActionInput = { action: Action; teamId?: string; name?: string; target?: string; token?: string };
@@ -34,6 +34,20 @@ export async function manageTeam(input: ActionInput): Promise<TeamActionResult> 
   revalidatePath('/teams');
   if (data) revalidatePath(`/teams/${data}`);
   return { id: data, token };
+}
+
+export async function setTeamTimezone(teamId: string, timezone: string): Promise<TeamActionResult> {
+  if (!UUID.test(teamId ?? '')) return { error: 'Invalid team.' };
+  if (!isTeamTimezone(timezone)) return { error: 'Choose a supported timezone.' };
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('team_set_timezone', { p_team: teamId, p_timezone: timezone });
+  if (error) {
+    console.error('Team operation failed', { action: 'timezone', code: error.code });
+    const allowed = ['Team unavailable', 'Only the owner can do this'];
+    return { error: allowed.includes(error.message) ? error.message : 'Could not update the team. Please try again.' };
+  }
+  revalidatePath(`/teams/${teamId}`);
+  return { id: data };
 }
 
 export async function readTeam(teamId: string, filters: TeamFilters): Promise<{ data?: TeamData; error?: string }> {

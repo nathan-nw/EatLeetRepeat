@@ -20,6 +20,7 @@ export async function database() {
   // Migration must be safe to apply after the canonical schema as well.
   await db.exec(await readFile(new URL('../supabase/migrations/202611020001_teams.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611050001_team_new_problems.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612120001_team_timezone.sql', import.meta.url), 'utf8'));
   await db.exec(`grant select on public.profiles, public.submissions, public.problems to authenticated;`);
   for (let i = 1; i <= 23; i++) {
     await db.query('insert into auth.users(id) values ($1)', [userId(i)]);
@@ -41,6 +42,10 @@ export async function manage(db, user, action, options = {}) {
     action, options.team ?? null, options.name ?? null, options.hash ?? null, options.target ?? null,
   ]);
   return result.rows[0].result;
+}
+
+export async function setTimezone(db, user, team, timezone) {
+  return (await asUser(db, user, 'select public.team_set_timezone($1,$2) result', [team, timezone])).rows[0].result;
 }
 
 export async function readTeam(db, user, team, filters = {}) {

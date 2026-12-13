@@ -8,6 +8,8 @@ export type TeamEntry = {
 };
 export type TeamData = {
   newOnlySupported?: boolean;
+  // Team-wide display zone; absent before the timezone migration is applied.
+  timezone?: string;
   id: string; name: string; ownerId: string; members: TeamMember[];
   memberTotal: number; graphs: TeamGraph[]; years: number[]; tags: string[]; feed: TeamEntry[];
 };
@@ -18,6 +20,32 @@ export type TeamFilters = {
 };
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const INVITE_TOKEN = /^[0-9a-f]{64}$/;
+// Must match the teams_timezone_allowed check constraint.
+export const TEAM_TIMEZONES = [
+  { value: 'UTC', label: 'UTC' },
+  { value: 'America/New_York', label: 'Eastern (ET)' },
+  { value: 'America/Chicago', label: 'Central (CT)' },
+  { value: 'America/Denver', label: 'Mountain (MT)' },
+  { value: 'America/Los_Angeles', label: 'Pacific (PT)' },
+] as const;
+export type TeamTimezone = (typeof TEAM_TIMEZONES)[number]['value'];
+
+export function isTeamTimezone(value: unknown): value is TeamTimezone {
+  return TEAM_TIMEZONES.some((zone) => zone.value === value);
+}
+
+export function teamTimezoneLabel(timezone: string): string {
+  return TEAM_TIMEZONES.find((zone) => zone.value === timezone)?.label ?? 'UTC';
+}
+
+// "2026-03-09 22:00 EDT" in the team zone. Deterministic on server and client.
+export function formatTeamTime(iso: string, timezone: string): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: isTeamTimezone(timezone) ? timezone : 'UTC', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short',
+  }).formatToParts(new Date(iso)).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute} ${parts.timeZoneName}`;
+}
 
 export function parseTeamFilters(params: URLSearchParams): TeamFilters {
   const year = Number(params.get('year'));

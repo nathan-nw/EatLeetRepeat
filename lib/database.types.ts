@@ -10,9 +10,9 @@ export type Database = {
   public: {
     Tables: {
       teams: {
-        Row: { id: string; name: string; owner_id: string; invite_token_hash: string; created_at: string; updated_at: string };
-        Insert: { id?: string; name: string; owner_id: string; invite_token_hash: string; created_at?: string; updated_at?: string };
-        Update: { name?: string; owner_id?: string; invite_token_hash?: string; updated_at?: string };
+        Row: { id: string; name: string; owner_id: string; invite_token_hash: string; timezone: string; created_at: string; updated_at: string };
+        Insert: { id?: string; name: string; owner_id: string; invite_token_hash: string; timezone?: string; created_at?: string; updated_at?: string };
+        Update: { name?: string; owner_id?: string; invite_token_hash?: string; timezone?: string; updated_at?: string };
         Relationships: [];
       };
       team_members: {
@@ -211,6 +211,7 @@ export type Database = {
       team_preview: { Args: { p_hash: string }; Returns: Json };
       team_manage: { Args: { p_action: string; p_team?: string; p_name?: string; p_hash?: string; p_target?: string }; Returns: string };
       team_read: { Args: { p_team: string; p_filters?: Json }; Returns: Json };
+      team_set_timezone: { Args: { p_team: string; p_timezone: string }; Returns: string };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

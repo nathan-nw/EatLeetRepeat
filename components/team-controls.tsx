@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { manageTeam } from '@/app/teams-actions';
-import type { TeamMember } from '@/lib/teams';
+import { manageTeam, setTeamTimezone } from '@/app/teams-actions';
+import { TEAM_TIMEZONES, type TeamMember } from '@/lib/teams';
 
 export const teamInput = 'rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700';
 export const teamButton = 'rounded-lg border border-zinc-300 px-3 py-2 text-sm hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800';
@@ -70,8 +70,8 @@ export function JoinTeam({ token, name }: { token: string; name: string }) {
   </div>;
 }
 
-export function TeamManagement({ id, name, ownerId, userId, members, onChanged }: {
-  id: string; name: string; ownerId: string; userId: string; members: TeamMember[]; onChanged: () => void;
+export function TeamManagement({ id, name, timezone, ownerId, userId, members, onChanged }: {
+  id: string; name: string; timezone: string; ownerId: string; userId: string; members: TeamMember[]; onChanged: () => void;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -120,6 +120,16 @@ export function TeamManagement({ id, name, ownerId, userId, members, onChanged }
       } catch { setError('Could not update the team. Please try again.'); }
     });
   }
+  function saveTimezone(next: string) {
+    start(async () => {
+      setError(''); setNotice('');
+      try {
+        const result = await setTeamTimezone(id, next);
+        if (result.error) { setError(result.error); return; }
+        setNotice('Team updated.'); onChanged();
+      } catch { setError('Could not update the team. Please try again.'); }
+    });
+  }
   return <details ref={dropdown} className="relative" onBlur={(event) => {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) event.currentTarget.open = false;
   }}>
@@ -133,6 +143,15 @@ export function TeamManagement({ id, name, ownerId, userId, members, onChanged }
           <input key={name} aria-label="Team name" name="name" defaultValue={name} required maxLength={80} className={`${teamInput} min-w-0 flex-1`} />
           <button className={teamButton} disabled={pending}>Rename</button>
         </form>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); saveTimezone(String(new FormData(e.currentTarget).get('timezone'))); }}>
+          <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-zinc-500">Display timezone
+            <select key={timezone} aria-label="Display timezone" name="timezone" defaultValue={timezone} className={`${teamInput} text-zinc-900 dark:text-zinc-100`}>
+              {TEAM_TIMEZONES.map((zone) => <option key={zone.value} value={zone.value}>{zone.label}</option>)}
+            </select>
+          </label>
+          <button className={teamButton} disabled={pending}>Save</button>
+        </form>
+        <p className="text-xs text-zinc-500">Sets day cutoffs and times on this page for everyone. Recorded data is unchanged.</p>
         <p className="text-xs text-zinc-500">Generate an invite link to add people. This replaces the previous link.</p>
         <button className={teamButton} disabled={pending} onClick={() => run('reset')}>Reset / generate invite link</button>
         {token && <InviteLink token={token} />}
